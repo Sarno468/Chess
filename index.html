@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>One-Page Lichess-Style Chess</title>
+  <style>
+    :root {
+      --bg: #111827;
+      --card: #1f2937;
+      --muted: #9ca3af;
+      --text: #f3f4f6;
+      --accent: #22c55e;
+      --dark-square: #769656;
+      --light-square: #eeeed2;
+      --selected: #facc15;
+      --move: #60a5fa;
+      --capture: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at 20% 10%, #1f2937, #111827 60%);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+
+    .app {
+      width: min(980px, 100%);
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 20px;
+      background: rgba(17, 24, 39, 0.9);
+      border: 1px solid rgba(156, 163, 175, 0.25);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    .board-wrap {
+      display: grid;
+      place-items: center;
+    }
+
+    .board {
+      width: min(78vw, 640px);
+      aspect-ratio: 1 / 1;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid #111;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      position: relative;
+      user-select: none;
+    }
+
+    .square {
+      position: relative;
+      display: grid;
+      place-items: center;
+      font-size: clamp(26px, 4vw, 52px);
+      cursor: pointer;
+      transition: filter 0.15s ease;
+    }
+
+    .square.light { background: var(--light-square); }
+    .square.dark { background: var(--dark-square); }
+    .square:hover { filter: brightness(1.04); }
+
+    .square.selected::after,
+    .square.move::after,
+    .square.capture::after {
+      content: "";
+      position: absolute;
+      inset: 10%;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .square.selected::after {
+      border: 5px solid color-mix(in oklab, var(--selected), black 12%);
+      inset: 6%;
+      border-radius: 10px;
+    }
+
+    .square.move::after {
+      background: color-mix(in oklab, var(--move), transparent 35%);
+      inset: 34%;
+    }
+
+    .square.capture::after {
+      border: 5px solid color-mix(in oklab, var(--capture), black 8%);
+      inset: 10%;
+    }
+
+    .coord {
+      position: absolute;
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0.85;
+      color: #111;
+      pointer-events: none;
+    }
+
+    .coord.file { right: 5px; bottom: 2px; }
+    .coord.rank { left: 5px; top: 2px; }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid rgba(156, 163, 175, 0.22);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 100%;
+    }
+
+    .title {
+      margin: 0;
+      font-size: 1.15rem;
+      letter-spacing: 0.2px;
+    }
+
+    .sub {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.35;
+    }
+
+    .status {
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      font-weight: 600;
+      font-size: 0.94rem;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    button {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid rgba(156, 163, 175, 0.4);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s ease, border-color 0.15s ease;
+    }
+
+    button:hover { border-color: var(--accent); }
+    button:active { transform: translateY(1px); }
+
+    .moves {
+      background: #111827;
+      border: 1px solid rgba(156, 163, 175, 0.24);
+      border-radius: 10px;
+      padding: 8px;
+      overflow: auto;
+      height: 220px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.86rem;
+      line-height: 1.4;
+    }
+
+    .moves ol {
+      margin: 0;
+      padding-left: 1.5em;
+    }
+
+    .moves li { margin-bottom: 4px; }
+
+    @media (max-width: 920px) {
+      .app { grid-template-columns: 1fr; }
+      .board { width: min(92vw, 560px); }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="board-wrap">
+      <div id="board" class="board" aria-label="Chess board"></div>
+    </section>
+
+    <aside class="panel">
+      <h1 class="title">Lichess-Style Chess (One HTML File)</h1>
+      <p class="sub">Play basic chess with click-to-move highlights, legal move validation, turn tracking, and move history.</p>
+      <div id="status" class="status">White to move</div>
+
+      <div class="controls">
+        <button id="newGame">New game</button>
+        <button id="flipBoard">Flip board</button>
+      </div>
+
+      <div class="moves" id="moves"><ol id="moveList"></ol></div>
+      <p class="sub">Rules included: normal piece movement, castling, en passant, and automatic queen promotion.<br/>Checkmate/stalemate UI is intentionally lightweight.</p>
+    </aside>
+  </main>
+
+  <script>
+    const pieces = {
+      w: { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙" },
+      b: { K: "♚", Q: "♛", R: "♜", B: "♝", N: "♞", P: "♟" }
+    };
+
+    const boardEl = document.getElementById("board");
+    const statusEl = document.getElementById("status");
+    const moveListEl = document.getElementById("moveList");
+
+    let flipped = false;
+    let selected = null;
+    let legalTargets = [];
+
+    function initialState() {
+      return {
+        board: [
+          ["bR", "bN", "bB", "bQ", "bK", "bB", "bN", "bR"],
+          ["bP", "bP", "bP", "bP", "bP", "bP", "bP", "bP"],
+          [null, null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null, null],
+          [null, null, null, null, null, null, null, null],
+          ["wP", "wP", "wP", "wP", "wP", "wP", "wP", "wP"],
+          ["wR", "wN", "wB", "wQ", "wK", "wB", "wN", "wR"]
+        ],
+        turn: "w",
+        enPassant: null,
+        rights: { wK: true, wQ: true, bK: true, bQ: true },
+        moves: []
+      };
+    }
+
+    let state = initialState();
+
+    const inBounds = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+    const cloneBoard = b => b.map(row => row.slice());
+    const colorOf = p => p?.[0] ?? null;
+    const typeOf = p => p?.[1] ?? null;
+
+    function algebraic(r, c) {
+      return "abcdefgh"[c] + (8 - r);
+    }
+
+    function allPseudoMoves(board, r, c, piece, game, attackMap = false) {
+      const color = colorOf(piece);
+      const enemy = color === "w" ? "b" : "w";
+      const type = typeOf(piece);
+      const out = [];
+
+      const push = (nr, nc, special = null) => {
+        if (!inBounds(nr, nc)) return;
+        const target = board[nr][nc];
+        if (!target || colorOf(target) !== color) out.push({ r: nr, c: nc, special });
+      };
+
+      if (type === "P") {
+        const dir = color === "w" ? -1 : 1;
+        const start = color === "w" ? 6 : 1;
+        const one = r + dir;
+        const two = r + dir * 2;
+
+        if (!attackMap && inBounds(one, c) && !board[one][c]) {
+          out.push({ r: one, c, special: one === 0 || one === 7 ? "promo" : null });
+          if (r === start && !board[two][c]) out.push({ r: two, c, special: "double" });
+        }
+
+        for (const dc of [-1, 1]) {
+          const nr = r + dir;
+          const nc = c + dc;
+          if (!inBounds(nr, nc)) continue;
+
+          if (attackMap) {
+            out.push({ r: nr, c: nc });
+            continue;
+          }
+
+          const t = board[nr][nc];
+          if (t && colorOf(t) === enemy) {
+            out.push({ r: nr, c: nc, special: nr === 0 || nr === 7 ? "promo" : null });
+          }
+
+          if (game.enPassant && game.enPassant.r === nr && game.enPassant.c === nc) {
+            out.push({ r: nr, c: nc, special: "ep" });
+          }
+        }
+      }
+
+      if (type === "N") {
+        [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]].forEach(([dr, dc]) => push(r + dr, c + dc));
+      }
+
+      if (["B", "R", "Q"].includes(type)) {
+        const dirs = [];
+        if (["B", "Q"].includes(type)) dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+        if (["R", "Q"].includes(type)) dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+        for (const [dr, dc] of dirs) {
+          let nr = r + dr, nc = c + dc;
+          while (inBounds(nr, nc)) {
+            const t = board[nr][nc];
+            if (!t) out.push({ r: nr, c: nc });
+            else {
+              if (colorOf(t) !== color) out.push({ r: nr, c: nc });
+              break;
+            }
+            nr += dr;
+            nc += dc;
+          }
+        }
+      }
+
+      if (type === "K") {
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if (dr || dc) push(r + dr, c + dc);
+
+        if (!attackMap) {
+          const row = color === "w" ? 7 : 0;
+          const rightsK = color === "w" ? game.rights.wK : game.rights.bK;
+          const rightsQ = color === "w" ? game.rights.wQ : game.rights.bQ;
+
+          if (r === row && c === 4 && !isInCheck(board, color, game)) {
+            if (rightsK && !board[row][5] && !board[row][6] && !isSquareAttacked(board, row, 5, enemy, game) && !isSquareAttacked(board, row, 6, enemy, game)) {
+              out.push({ r: row, c: 6, special: "castleK" });
+            }
+            if (rightsQ && !board[row][1] && !board[row][2] && !board[row][3] && !isSquareAttacked(board, row, 3, enemy, game) && !isSquareAttacked(board, row, 2, enemy, game)) {
+              out.push({ r: row, c: 2, special: "castleQ" });
+            }
+          }
+        }
+      }
+
+      return out;
+    }
+
+    function isSquareAttacked(board, r, c, byColor, game) {
+      for (let i = 0; i < 8; i++) {
+        for (let j = 0; j < 8; j++) {
+          const p = board[i][j];
+          if (!p || colorOf(p) !== byColor) continue;
+          const attacks = allPseudoMoves(board, i, j, p, game, true);
+          if (attacks.some(m => m.r === r && m.c === c)) return true;
+        }
+      }
+      return false;
+    }
+
+    function findKing(board, color) {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) if (board[r][c] === color + "K") return { r, c };
+      }
+      return null;
+    }
+
+    function isInCheck(board, color, game) {
+      const king = findKing(board, color);
+      if (!king) return false;
+      const enemy = color === "w" ? "b" : "w";
+      return isSquareAttacked(board, king.r, king.c, enemy, game);
+    }
+
+    function applyMove(game, from, to) {
+      const next = {
+        ...game,
+        board: cloneBoard(game.board),
+        enPassant: null,
+        rights: { ...game.rights },
+        moves: game.moves.slice()
+      };
+
+      const piece = next.board[from.r][from.c];
+      const color = colorOf(piece);
+      const type = typeOf(piece);
+      const enemy = color === "w" ? "b" : "w";
+      const destPiece = next.board[to.r][to.c];
+
+      next.board[to.r][to.c] = piece;
+      next.board[from.r][from.c] = null;
+
+      if (to.special === "ep") {
+        const capRow = color === "w" ? to.r + 1 : to.r - 1;
+        next.board[capRow][to.c] = null;
+      }
+
+      if (to.special === "double") {
+        next.enPassant = { r: (from.r + to.r) / 2, c: from.c };
+      }
+
+      if (to.special === "promo") {
+        next.board[to.r][to.c] = color + "Q";
+      }
+
+      if (to.special === "castleK") {
+        const row = color === "w" ? 7 : 0;
+        next.board[row][5] = color + "R";
+        next.board[row][7] = null;
+      }
+
+      if (to.special === "castleQ") {
+        const row = color === "w" ? 7 : 0;
+        next.board[row][3] = color + "R";
+        next.board[row][0] = null;
+      }
+
+      if (type === "K") {
+        if (color === "w") { next.rights.wK = false; next.rights.wQ = false; }
+        else { next.rights.bK = false; next.rights.bQ = false; }
+      }
+
+      if (type === "R") {
+        if (from.r === 7 && from.c === 0) next.rights.wQ = false;
+        if (from.r === 7 && from.c === 7) next.rights.wK = false;
+        if (from.r === 0 && from.c === 0) next.rights.bQ = false;
+        if (from.r === 0 && from.c === 7) next.rights.bK = false;
+      }
+
+      if (destPiece === "wR") {
+        if (to.r === 7 && to.c === 0) next.rights.wQ = false;
+        if (to.r === 7 && to.c === 7) next.rights.wK = false;
+      }
+      if (destPiece === "bR") {
+        if (to.r === 0 && to.c === 0) next.rights.bQ = false;
+        if (to.r === 0 && to.c === 7) next.rights.bK = false;
+      }
+
+      const notation = `${piece}${algebraic(from.r, from.c)}-${algebraic(to.r, to.c)}${to.special === "promo" ? "=Q" : ""}`;
+      next.moves.push(notation);
+      next.turn = enemy;
+      return next;
+    }
+
+    function legalMovesFor(game, r, c) {
+      const piece = game.board[r][c];
+      if (!piece || colorOf(piece) !== game.turn) return [];
+      const pseudo = allPseudoMoves(game.board, r, c, piece, game, false);
+      return pseudo.filter(m => {
+        const after = applyMove(game, { r, c }, m);
+        return !isInCheck(after.board, colorOf(piece), after);
+      });
+    }
+
+    function anyLegalMove(game, color) {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = game.board[r][c];
+          if (!p || colorOf(p) !== color) continue;
+          if (legalMovesFor({ ...game, turn: color }, r, c).length) return true;
+        }
+      }
+      return false;
+    }
+
+    function updateStatus() {
+      const turnName = state.turn === "w" ? "White" : "Black";
+      const inCheck = isInCheck(state.board, state.turn, state);
+      const hasMove = anyLegalMove(state, state.turn);
+      if (!hasMove && inCheck) {
+        statusEl.textContent = `Checkmate! ${turnName} is mated.`;
+        statusEl.style.background = "rgba(239, 68, 68, 0.16)";
+        statusEl.style.borderColor = "rgba(239, 68, 68, 0.5)";
+      } else if (!hasMove) {
+        statusEl.textContent = "Stalemate.";
+        statusEl.style.background = "rgba(234, 179, 8, 0.16)";
+        statusEl.style.borderColor = "rgba(234, 179, 8, 0.5)";
+      } else if (inCheck) {
+        statusEl.textContent = `${turnName} to move — Check!`;
+        statusEl.style.background = "rgba(239, 68, 68, 0.16)";
+        statusEl.style.borderColor = "rgba(239, 68, 68, 0.5)";
+      } else {
+        statusEl.textContent = `${turnName} to move`;
+        statusEl.style.background = "rgba(34, 197, 94, 0.15)";
+        statusEl.style.borderColor = "rgba(34, 197, 94, 0.4)";
+      }
+    }
+
+    function renderMoves() {
+      moveListEl.innerHTML = "";
+      state.moves.forEach(move => {
+        const li = document.createElement("li");
+        li.textContent = move;
+        moveListEl.appendChild(li);
+      });
+      moveListEl.parentElement.scrollTop = moveListEl.parentElement.scrollHeight;
+    }
+
+    function boardOrder() {
+      const ranks = flipped ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+      const files = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+      return { ranks, files };
+    }
+
+    function render() {
+      boardEl.innerHTML = "";
+      const { ranks, files } = boardOrder();
+
+      for (const displayR of ranks) {
+        for (const displayC of files) {
+          const r = 7 - displayR;
+          const c = displayC;
+          const sq = document.createElement("button");
+          sq.className = `square ${(r + c) % 2 ? "dark" : "light"}`;
+          sq.dataset.r = r;
+          sq.dataset.c = c;
+
+          const piece = state.board[r][c];
+          if (piece) sq.textContent = pieces[piece[0]][piece[1]];
+
+          if (selected && selected.r === r && selected.c === c) sq.classList.add("selected");
+          const target = legalTargets.find(m => m.r === r && m.c === c);
+          if (target) sq.classList.add(target.special === "ep" || state.board[r][c] ? "capture" : "move");
+
+          if (r === 7) {
+            const file = document.createElement("span");
+            file.className = "coord file";
+            file.textContent = "abcdefgh"[c];
+            sq.appendChild(file);
+          }
+          if (c === 0) {
+            const rank = document.createElement("span");
+            rank.className = "coord rank";
+            rank.textContent = String(8 - r);
+            sq.appendChild(rank);
+          }
+
+          sq.addEventListener("click", onSquareClick);
+          boardEl.appendChild(sq);
+        }
+      }
+
+      updateStatus();
+      renderMoves();
+    }
+
+    function onSquareClick(e) {
+      const r = Number(e.currentTarget.dataset.r);
+      const c = Number(e.currentTarget.dataset.c);
+      const clicked = state.board[r][c];
+
+      if (selected) {
+        const move = legalTargets.find(m => m.r === r && m.c === c);
+        if (move) {
+          state = applyMove(state, selected, move);
+          selected = null;
+          legalTargets = [];
+          render();
+          return;
+        }
+
+        if (clicked && colorOf(clicked) === state.turn) {
+          selected = { r, c };
+          legalTargets = legalMovesFor(state, r, c);
+        } else {
+          selected = null;
+          legalTargets = [];
+        }
+        render();
+        return;
+      }
+
+      if (clicked && colorOf(clicked) === state.turn) {
+        selected = { r, c };
+        legalTargets = legalMovesFor(state, r, c);
+        render();
+      }
+    }
+
+    document.getElementById("newGame").addEventListener("click", () => {
+      state = initialState();
+      selected = null;
+      legalTargets = [];
+      render();
+    });
+
+    document.getElementById("flipBoard").addEventListener("click", () => {
+      flipped = !flipped;
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
